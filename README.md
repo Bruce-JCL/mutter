@@ -33,6 +33,64 @@ It can be useful to look at the documentation available at the
 
 See [HACKING.md](./HACKING.md).
 
+## Aid 8550 Ubuntu 22 build notes
+
+This branch is based on mutter 42.9 and carries an Aid 8550 specific KMS
+primary-plane selection workaround for downstream Qualcomm DRM stacks that
+report every primary plane as usable with every CRTC.
+
+Build on the target Ubuntu 22 aarch64 system:
+
+```sh
+sudo apt build-dep mutter
+
+meson setup obj-force-gbm1 \
+  -Dprofiler=false \
+  -Dtests=false
+
+ninja -C obj-force-gbm1 src/libmutter-10.so.0.0.0
+```
+
+On this target, make sure the build links against the Ubuntu system GBM library:
+
+```text
+/lib/aarch64-linux-gnu/libgbm.so.1
+```
+
+Do not link the replacement mutter library against the Qualcomm GBM library under
+`/opt/qti/usr/lib`, otherwise GNOME Shell may fail during GBM/EGL
+initialization.
+
+The build output is:
+
+```text
+obj-force-gbm1/src/libmutter-10.so.0.0.0
+```
+
+To deploy manually:
+
+```sh
+sudo systemctl stop gdm
+
+sudo cp -a /usr/lib/aarch64-linux-gnu/libmutter-10.so.0.0.0 \
+  /usr/lib/aarch64-linux-gnu/libmutter-10.so.0.0.0.bak.$(date +%Y%m%d-%H%M%S)
+
+sudo install -m 0644 obj-force-gbm1/src/libmutter-10.so.0.0.0 \
+  /usr/lib/aarch64-linux-gnu/libmutter-10.so.0.0.0
+
+sudo ldconfig
+sudo systemctl restart gdm
+```
+
+For CI packaging, package the replacement file at:
+
+```text
+/usr/lib/aarch64-linux-gnu/libmutter-10.so.0.0.0
+```
+
+Use a downstream package version such as `42.9-0ubuntu1+aid8550.1` so the
+installed library can be audited and rolled back with normal package tooling.
+
 ## Git messages
 
 Commit messages should follow the [GNOME commit message
