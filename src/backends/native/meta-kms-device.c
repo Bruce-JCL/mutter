@@ -215,7 +215,47 @@ MetaKmsPlane *
 meta_kms_device_get_primary_plane_for (MetaKmsDevice *device,
                                        MetaKmsCrtc   *crtc)
 {
-  return get_plane_with_type_for (device, crtc, META_KMS_PLANE_TYPE_PRIMARY);
+  MetaKmsPlane *first_primary = NULL;
+  MetaKmsPlane *indexed_primary = NULL;
+  int crtc_idx;
+  int n_usable_primaries = 0;
+  int usable_idx = 0;
+  GList *l;
+
+  /* Qualcomm downstream DRM stacks can report every primary plane as usable
+   * with every CRTC. If we always pick the first usable primary plane, multiple
+   * active CRTCs can collide on the same plane and one CRTC will be left without
+   * a primary plane assignment. When the kernel gives us ambiguous primary-plane
+   * candidates, spread them by CRTC index to keep a stable one-plane-per-CRTC
+   * mapping. Keep the original first-primary behavior for unambiguous hardware.
+   */
+  crtc_idx = meta_kms_crtc_get_idx (crtc);
+
+  for (l = device->planes; l; l = l->next)
+    {
+      MetaKmsPlane *plane = l->data;
+
+      if (meta_kms_plane_get_plane_type (plane) !=
+          META_KMS_PLANE_TYPE_PRIMARY)
+        continue;
+
+      if (!meta_kms_plane_is_usable_with (plane, crtc))
+        continue;
+
+      if (!first_primary)
+        first_primary = plane;
+
+      if (usable_idx == crtc_idx)
+        indexed_primary = plane;
+
+      n_usable_primaries++;
+      usable_idx++;
+    }
+
+  if (n_usable_primaries > 1 && indexed_primary)
+    return indexed_primary;
+
+  return first_primary;
 }
 
 MetaKmsPlane *
